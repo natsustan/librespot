@@ -151,6 +151,10 @@ enum SpircCommand {
 
 const CONTEXT_FETCH_THRESHOLD: usize = 2;
 
+// the context a plain list of tracks is loaded as; spotify doesn't know it, so it
+// can't seed autoplay
+const WEB_API_URI: &str = "spotify:web-api";
+
 // delay to update volume after a certain amount of time, instead on each update request
 const VOLUME_UPDATE_DELAY: Duration = Duration::from_millis(500);
 // to reduce updates to remote, we group some request by waiting for a set amount of time
@@ -1738,7 +1742,6 @@ impl SpircTask {
     }
 
     fn load_context_from_tracks(&mut self, tracks: impl Into<ContextPage>) -> Result<(), Error> {
-        const WEB_API_URI: &str = "spotify:web-api";
         let ctx = Context {
             // by providing values for uri/url the player in the official client's isn't frozen
             uri: Some(WEB_API_URI.into()),
@@ -1939,6 +1942,17 @@ impl SpircTask {
 
         let current_context = self.connect_state.context_uri();
         let fallback = self.connect_state.current_track(|t| &t.uri);
+
+        // a plain list of tracks has no context spotify could continue, so autoplay
+        // continues from the current track instead (an empty uri resolves to the fallback)
+        let current_context = if current_context == WEB_API_URI {
+            if fallback.starts_with("spotify:local") {
+                return;
+            }
+            ""
+        } else {
+            current_context
+        };
 
         let has_tracks = self
             .connect_state
